@@ -6,7 +6,7 @@ RUN apk add --no-cache curl unzip \
        -o /tmp/yasa.zip \
     && unzip /tmp/yasa.zip -d /opt/yasa \
     && rm /tmp/yasa.zip \
-    && chmod +x /opt/yasa/yasa-engine-linux-x64 \
+    && find /opt/yasa -type f -exec chmod +x {} + \
     && ln -s /opt/yasa/yasa-engine-linux-x64 /opt/yasa/yasa
 
 FROM python:3.11-slim

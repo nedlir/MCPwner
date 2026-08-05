@@ -69,13 +69,14 @@ class CodeQLService:
                 db_path=db_path,
             )
 
+            db_status = "building" if result.get("status") == "backgrounded" else "ready"
             database = CodeQLDatabase(
                 database_id=result.get("database_id", f"{workspace_id}-{language}"),
                 workspace_id=workspace_id,
                 language=language,
                 created_at=datetime.now(timezone.utc),
                 path=db_path,
-                status="ready",
+                status=db_status,
             )
 
         except Exception as e:

@@ -56,5 +56,5 @@ class CodeQLDatabase(PydanticBaseModel):
     language: str
     created_at: IsoDateTime
     path: str
-    status: str = "ready"  # ready, creating, failed
+    status: str = "ready"  # ready, building, failed
     error: Optional[str] = None

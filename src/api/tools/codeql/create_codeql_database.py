@@ -24,9 +24,15 @@ def create_codeql_database(workspace_id: str, language: Optional[str] = None) ->
     service = get_codeql_service()
     result = service.create_database(workspace_id, language)
 
-    return {
+    db_status = result.get("status", "ready")
+    response = {
         "database_id": result["database_id"],
         "language": result["language"],
-        "status": "success",
+        "status": db_status if db_status == "building" else "success",
         "created_at": result["created_at"],
     }
+    if db_status == "building":
+        response["message"] = (
+            "Database creation is running in the background. Queries will auto-wait for finalization."
+        )
+    return response

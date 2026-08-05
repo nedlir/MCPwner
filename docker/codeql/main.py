@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -210,6 +211,31 @@ def _build_adhoc_qlpack(custom_query: str, language: str) -> str:
         raise
 
 
+def _auto_finalize(database_path: str) -> None:
+    """Wait for any in-progress extraction, then finalize the database."""
+    for attempt in range(20):
+        fin = subprocess.run(
+            ["codeql", "database", "finalize", database_path],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        if fin.returncode == 0:
+            logger.info("Auto-finalization succeeded")
+            return
+        if "already been finalized" in fin.stderr.lower():
+            return
+        logger.info(f"Finalization attempt {attempt + 1}/20 failed, retrying in 3s")
+        time.sleep(3)
+    raise HTTPException(
+        status_code=500,
+        detail={
+            "error": "Database finalization failed after retries",
+            "details": fin.stderr,
+        },
+    )
+
+
 @app.post("/query/execute")
 def execute_query(request: ExecuteQueryRequest):
     adhoc_pack_dir: Optional[str] = None
@@ -260,6 +286,11 @@ def execute_query(request: ExecuteQueryRequest):
             text=True,
             timeout=600,  # 10 minute timeout
         )
+
+        if result.returncode != 0 and "needs to be finalized" in result.stderr:
+            logger.info("Database not yet finalized — auto-finalizing before retry")
+            _auto_finalize(request.database_path)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
 
         if result.returncode != 0:
             logger.error(f"Query execution failed: {result.stderr}")
