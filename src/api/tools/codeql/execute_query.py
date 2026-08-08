@@ -2,7 +2,9 @@
 
 import json
 import logging
+import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -14,8 +16,10 @@ logger = logging.getLogger(__name__)
 # Maximum serialized size of query results returned to the LLM.
 MAX_RESULT_BYTES = 10 * 1024 * 1024
 
-# CodeQL often exceeds the 50s MCP timeout; poll the shared SARIF path up to 600s.
-QUERY_BACKGROUND_WAIT_SECONDS = 600
+# CodeQL often exceeds the 50s MCP timeout, so poll the shared SARIF path. This
+# only bounds how long the call blocks - the scan itself keeps running and its
+# SARIF is retained, so expiry is reported as "running", not an error.
+QUERY_BACKGROUND_WAIT_SECONDS = int(os.environ.get("MCPWNER_CODEQL_POLL_SECONDS", "1800"))
 QUERY_POLL_INTERVAL_SECONDS = 3
 
 
@@ -43,7 +47,9 @@ def execute_query(
         custom_query: Custom CodeQL query source (required if query_type="custom")
 
     Returns:
-        Dictionary with query results and findings
+        Dictionary with query results and findings. ``sarif_path`` points at the
+        retained SARIF, which also carries the dataflow paths (``codeFlows``)
+        that the summarized findings omit.
     """
     codeql_service = get_codeql_service()
 
@@ -64,85 +70,89 @@ def execute_query(
     else:
         custom_query = None
 
-    sarif_filename = f"{workspace_id}_{database_id}_{int(time.time())}.sarif"
     repo = get_workspace_repository()
     ws = repo.find_by_id(workspace_id)
     ws_path = ws.path if ws else None
     reports_base = ws.get_reports_base_dir() if ws else f"/workspaces/{workspace_id}"
-    sarif_output = f"{reports_base}/{sarif_filename}"
 
-    try:
-        start_time = time.time()
+    # Mirror the scan services' reports/{category}/{tool}/{timestamp} layout.
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S-%f")[:-3] + "Z"
+    sarif_output = str(Path(reports_base) / "reports" / "sast" / "codeql" / f"{timestamp}.sarif")
 
-        logger.info(f"Executing query pack {query_pack} via CodeQL service")
+    start_time = time.time()
 
-        exec_result = codeql_service.execute_query(
-            workspace_id=workspace_id,
-            database_id=database_id,
-            query_pack=query_pack,
-            output_path=sarif_output,
-            custom_query=custom_query,
+    logger.info(f"Executing query pack {query_pack} via CodeQL service")
+
+    exec_result = codeql_service.execute_query(
+        workspace_id=workspace_id,
+        database_id=database_id,
+        query_pack=query_pack,
+        output_path=sarif_output,
+        custom_query=custom_query,
+    )
+
+    if not Path(sarif_output).exists():
+        backgrounded = isinstance(exec_result, dict) and exec_result.get("status") == "backgrounded"
+        wait_timeout = QUERY_BACKGROUND_WAIT_SECONDS if backgrounded else 30
+        logger.info(
+            f"SARIF not yet present; polling up to {wait_timeout}s (backgrounded={backgrounded})"
         )
-
-        if not Path(sarif_output).exists():
-            backgrounded = isinstance(exec_result, dict) and exec_result.get("status") == "backgrounded"
-            wait_timeout = QUERY_BACKGROUND_WAIT_SECONDS if backgrounded else 30
-            logger.info(
-                f"SARIF not yet present; polling up to {wait_timeout}s (backgrounded={backgrounded})"
-            )
-            deadline = time.time() + wait_timeout
-            while time.time() < deadline:
-                if Path(sarif_output).exists():
-                    break
-                time.sleep(QUERY_POLL_INTERVAL_SECONDS)
-
-        duration = time.time() - start_time
-
-        if not Path(sarif_output).exists():
-            return {
-                "status": "error",
-                "error": (
-                    f"SARIF output file was not created at {sarif_output}. "
-                    f"The query may still be running after {round(duration)}s."
-                ),
-                "duration_seconds": round(duration, 2),
-            }
-
-        sarif_data = None
-        for attempt in range(5):
-            try:
-                with open(sarif_output, "r", encoding="utf-8") as f:
-                    sarif_data = json.load(f)
+        deadline = time.time() + wait_timeout
+        while time.time() < deadline:
+            if Path(sarif_output).exists():
                 break
-            except json.JSONDecodeError:
-                if attempt == 4:
-                    raise
-                time.sleep(2)
+            time.sleep(QUERY_POLL_INTERVAL_SECONDS)
 
-        findings = parse_sarif(sarif_data, workspace_id, ws_path)
+    duration = time.time() - start_time
 
-        result_json = json.dumps(findings)
-        if len(result_json) > MAX_RESULT_BYTES:
-            return {
-                "status": "error",
-                "error": "Results exceed 10MB size limit",
-                "finding_count": len(findings),
-                "duration_seconds": round(duration, 2),
-            }
-
+    if not Path(sarif_output).exists():
         return {
-            "status": "success",
-            "workspace_id": workspace_id,
-            "database_id": database_id,
-            "query_type": query_type,
-            "query_pack": "custom" if custom_query else query_pack,
-            "finding_count": len(findings),
-            "findings": findings,
+            "status": "running",
+            "message": (
+                f"Query still running after {round(duration)}s and not killed - it continues in "
+                "the background and writes its SARIF to sarif_path on completion."
+            ),
+            "sarif_path": sarif_output,
             "duration_seconds": round(duration, 2),
         }
 
-    finally:
-        Path(sarif_output).unlink(missing_ok=True)
+    sarif_data = None
+    for attempt in range(5):
+        try:
+            with open(sarif_output, "r", encoding="utf-8") as f:
+                sarif_data = json.load(f)
+            break
+        except json.JSONDecodeError:
+            if attempt == 4:
+                raise
+            time.sleep(2)
+
+    findings = parse_sarif(sarif_data, workspace_id, ws_path)
+
+    result_json = json.dumps(findings)
+    if len(result_json) > MAX_RESULT_BYTES:
+        return {
+            "status": "error",
+            "error": (
+                "Results exceed 10MB size limit. The full SARIF is retained at sarif_path; "
+                "narrow the query or read the file directly."
+            ),
+            "sarif_path": sarif_output,
+            "finding_count": len(findings),
+            "duration_seconds": round(duration, 2),
+        }
+
+    return {
+        "status": "success",
+        "workspace_id": workspace_id,
+        "database_id": database_id,
+        "query_type": query_type,
+        "query_pack": "custom" if custom_query else query_pack,
+        "finding_count": len(findings),
+        "findings": findings,
+        "sarif_path": sarif_output,
+        "duration_seconds": round(duration, 2),
+    }
 
 
 def parse_sarif(

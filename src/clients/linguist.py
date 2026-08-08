@@ -60,16 +60,25 @@ class LinguistClient(BaseClient):
 
             for lang_name, stats in languages_data.items():
                 codeql_lang = self._map_to_codeql_language(lang_name)
-                if codeql_lang:
+                if not codeql_lang:
+                    continue
+                if codeql_lang not in language_stats:
                     detected_languages.append(codeql_lang)
                     language_stats[codeql_lang] = {
                         "original_name": lang_name,
-                        "bytes": stats.get("size", 0),
-                        "percentage": stats.get("percentage", 0.0),
+                        "bytes": 0,
+                        "percentage": 0.0,
                     }
+                # Several linguist names collapse onto one CodeQL language
+                # (C/C++ -> cpp, TSX/TypeScript -> typescript), so accumulate.
+                language_stats[codeql_lang]["bytes"] += stats.get("size", 0)
+                language_stats[codeql_lang]["percentage"] += stats.get("percentage", 0.0)
+
+            # Callers analyze languages[0], so lead with the dominant language.
+            detected_languages.sort(key=lambda lang: language_stats[lang]["bytes"], reverse=True)
 
             return {
-                "languages": list(set(detected_languages)),
+                "languages": detected_languages,
                 "statistics": language_stats,
                 "raw_output": languages_data,
             }

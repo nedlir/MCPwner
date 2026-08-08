@@ -13,9 +13,16 @@ CODEQL_LANGUAGES: Dict[str, List[str]] = {
     "kotlin": [".kt", ".kts"],
     "python": [".py"],
     "ruby": [".rb"],
-    "rust": [".rs"],
     "swift": [".swift"],
     "typescript": [".ts", ".tsx"],
+}
+
+# CodeQL ships no typescript/kotlin extractor or `<lang>-queries` pack; each is
+# analyzed by its host language, which is what the database records as
+# primaryLanguage. Databases and query suites must therefore use the host name.
+CODEQL_EXTRACTOR_ALIASES: Dict[str, str] = {
+    "typescript": "javascript",
+    "kotlin": "java",
 }
 
 SEMGREP_LANGUAGES: List[str] = [

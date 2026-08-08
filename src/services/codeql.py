@@ -6,12 +6,19 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from clients.codeql import CodeQLClient
-from config.languages import CODEQL_LANGUAGES
+from config.languages import CODEQL_EXTRACTOR_ALIASES, CODEQL_LANGUAGES
 from models import CodeQLDatabase
 from repositories.workspace import WorkspaceRepository
 from services.linguist import LinguistService
 
 logger = logging.getLogger(__name__)
+
+# Suite aliases expanded per-language into codeql/<lang>-queries suite paths.
+QUERY_PACK_ALIASES: Dict[str, str] = {
+    "security-extended": "Security queries including medium-precision checks",
+    "security-and-quality": "Security queries plus code-quality checks",
+    "code-scanning": "Default GitHub code scanning suite (high precision)",
+}
 
 
 class CodeQLService:
@@ -46,9 +53,18 @@ class CodeQLService:
             if not detected_languages:
                 raise ValueError("No supported languages detected in workspace")
             language = detected_languages[0]
+            if len(detected_languages) > 1:
+                logger.info(f"Detected {detected_languages}; analyzing dominant language '{language}'")
 
         if language not in CODEQL_LANGUAGES:
             raise ValueError(f"Unsupported language: {language}")
+
+        # Record the host language so the DB id/path and query-suite names stay
+        # consistent with what CodeQL actually writes as primaryLanguage.
+        aliased = CODEQL_EXTRACTOR_ALIASES.get(language)
+        if aliased:
+            logger.info(f"Analyzing '{language}' with the '{aliased}' extractor")
+            language = aliased
 
         existing_dbs = self.repository.find_databases(workspace_id)
         if len(existing_dbs) >= 10:
@@ -128,10 +144,11 @@ class CodeQLService:
             )
 
         resolved_pack = query_pack
-        if query_pack in ["security-extended", "security-and-quality", "code-scanning"]:
-            resolved_pack = (
-                f"codeql/{database.language}-queries:codeql-suites/{database.language}-{query_pack}.qls"
-            )
+        if query_pack in QUERY_PACK_ALIASES:
+            # Databases created before language normalization may still be recorded
+            # under an alias, which has no matching `<lang>-queries` pack.
+            lang = CODEQL_EXTRACTOR_ALIASES.get(database.language, database.language)
+            resolved_pack = f"codeql/{lang}-queries:codeql-suites/{lang}-{query_pack}.qls"
             logger.info(f"Resolved query pack alias '{query_pack}' to '{resolved_pack}'")
 
         return self.codeql_client.execute_query(

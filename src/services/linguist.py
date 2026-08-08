@@ -28,7 +28,7 @@ class LinguistService:
             filter_codeql: If True, only return CodeQL-supported languages
 
         Returns:
-            List of detected language names (e.g., ["python", "javascript"])
+            Detected language names, most prevalent first (e.g., ["python", "javascript"])
         """
         workspace_path = self.repository.get_valid_workspace_path(workspace_id)
 
@@ -43,7 +43,7 @@ class LinguistService:
             if filter_codeql:
                 detected_languages = [lang for lang in detected_languages if lang in CODEQL_LANGUAGES]
 
-            return sorted(detected_languages)
+            return detected_languages
 
         except Exception as e:
             raise RuntimeError(f"Language detection failed: {e}")

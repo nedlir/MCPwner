@@ -20,6 +20,11 @@ app = FastAPI(title="CodeQL Service", version="1.0.0")
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Hard kill switches. security-extended on a large database routinely runs well
+# past an hour, and a kill discards the whole run, so keep these generous.
+QUERY_TIMEOUT_SECONDS = int(os.environ.get("CODEQL_QUERY_TIMEOUT_SECONDS", "3600"))
+DB_CREATE_TIMEOUT_SECONDS = int(os.environ.get("CODEQL_DB_CREATE_TIMEOUT_SECONDS", "3600"))
+
 
 class CreateDatabaseRequest(BaseModel):
     workspace_id: str
@@ -112,7 +117,7 @@ def create_database(request: CreateDatabaseRequest):
             cmd,
             capture_output=True,
             text=True,
-            timeout=600,  # 10 minute timeout
+            timeout=DB_CREATE_TIMEOUT_SECONDS,
         )
 
         if result.returncode != 0:
@@ -133,7 +138,10 @@ def create_database(request: CreateDatabaseRequest):
 
     except subprocess.TimeoutExpired:
         logger.error("Database creation timed out")
-        raise HTTPException(status_code=500, detail="Database creation timed out after 10 minutes")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Database creation timed out after {DB_CREATE_TIMEOUT_SECONDS}s",
+        )
     except HTTPException:
         raise
     except Exception as e:
@@ -145,19 +153,28 @@ def create_database(request: CreateDatabaseRequest):
 def list_query_packs():
     try:
         result = subprocess.run(
-            ["codeql", "resolve", "queries", "--format=json"],
+            ["codeql", "resolve", "qlpacks", "--format=json"],
             capture_output=True,
             text=True,
             timeout=30,
         )
 
-        if result.returncode == 0:
-            return {
-                "packs": ["security-extended", "security-and-quality"],
-                "raw_output": result.stdout,
-            }
-        raise HTTPException(status_code=500, detail=result.stderr)
+        if result.returncode != 0:
+            raise HTTPException(status_code=500, detail=result.stderr)
 
+        packs = {}
+        for name, paths in json.loads(result.stdout).items():
+            # Only `<lang>-queries` packs ship runnable suites; `-all` packs are libraries.
+            if not name.endswith("-queries") or not paths:
+                continue
+            suites = sorted(p.stem for p in (Path(paths[0]) / "codeql-suites").glob("*.qls"))
+            if suites:
+                packs[name] = suites
+
+        return {"packs": packs}
+
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Query pack listing failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -253,10 +270,13 @@ def execute_query(request: ExecuteQueryRequest):
             logger.info(f"Building ad-hoc qlpack for custom {language} query")
             adhoc_pack_dir = _build_adhoc_qlpack(request.custom_query, language)
             query_spec = str(Path(adhoc_pack_dir) / "custom.ql")
-        elif request.query_pack.endswith(".qls"):
+        elif request.query_pack.endswith(".qls") or request.query_pack.startswith("codeql/"):
             query_spec = request.query_pack
         else:
             query_spec = f"codeql/{request.query_pack}"
+
+        # `database analyze` will not create the report tree itself.
+        Path(request.output_path).parent.mkdir(parents=True, exist_ok=True)
 
         # CodeQL default heap (~769 MiB) OOMs on real databases; tune via env vars.
         ram_mb = os.environ.get("CODEQL_RAM_MB", "4096")
@@ -284,13 +304,13 @@ def execute_query(request: ExecuteQueryRequest):
             cmd,
             capture_output=True,
             text=True,
-            timeout=600,  # 10 minute timeout
+            timeout=QUERY_TIMEOUT_SECONDS,
         )
 
         if result.returncode != 0 and "needs to be finalized" in result.stderr:
             logger.info("Database not yet finalized — auto-finalizing before retry")
             _auto_finalize(request.database_path)
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=QUERY_TIMEOUT_SECONDS)
 
         if result.returncode != 0:
             logger.error(f"Query execution failed: {result.stderr}")
@@ -307,7 +327,9 @@ def execute_query(request: ExecuteQueryRequest):
 
     except subprocess.TimeoutExpired:
         logger.error("Query execution timed out")
-        raise HTTPException(status_code=500, detail="Query execution timed out after 10 minutes")
+        raise HTTPException(
+            status_code=500, detail=f"Query execution timed out after {QUERY_TIMEOUT_SECONDS}s"
+        )
     except HTTPException:
         raise
     except Exception as e:

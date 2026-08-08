@@ -1,9 +1,11 @@
 """List query packs tool."""
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Optional
 
+from config.languages import CODEQL_EXTRACTOR_ALIASES
 from deps import get_codeql_service
+from services.codeql import QUERY_PACK_ALIASES
 
 logger = logging.getLogger(__name__)
 
@@ -12,8 +14,9 @@ def list_query_packs(language: Optional[str] = None) -> dict:
     """
     List available CodeQL query packs by language.
 
-    This tool queries the CodeQL CLI to discover available query packs.
     Query packs contain pre-written security queries for vulnerability detection.
+    The returned ``aliases`` are the names accepted by execute_query's query_pack
+    argument; they expand to the matching per-language suite automatically.
 
     Args:
         language: Optional language filter (e.g., "python", "javascript", "java")
@@ -24,43 +27,18 @@ def list_query_packs(language: Optional[str] = None) -> dict:
     Example:
         list_query_packs(language="python")
     """
+    response = {"status": "success", "language": language, "aliases": QUERY_PACK_ALIASES}
+
     try:
-        codeql_service = get_codeql_service()
-        result = codeql_service.list_query_packs()
-
-        return result
-
+        packs = get_codeql_service().list_query_packs().get("packs", {})
     except Exception as e:
         logger.error(f"Error listing query packs: {e}")
-        return _get_default_packs(language)
+        response["note"] = "CodeQL CLI unavailable; showing suite aliases only."
+        return response
 
+    if language:
+        resolved = CODEQL_EXTRACTOR_ALIASES.get(language, language)
+        packs = {name: suites for name, suites in packs.items() if name == f"codeql/{resolved}-queries"}
 
-def _get_default_packs(language: Optional[str]) -> Dict[str, Any]:
-    """
-    Get default query packs when CodeQL CLI is unavailable.
-
-    Args:
-        language: Optional language filter
-
-    Returns:
-        Dictionary with default packs
-    """
-    default_packs = [
-        {
-            "name": "security-extended",
-            "description": "Extended security queries including medium-precision checks",
-            "languages": ["all"],
-        },
-        {
-            "name": "security-and-quality",
-            "description": "Security and code quality queries",
-            "languages": ["all"],
-        },
-    ]
-
-    return {
-        "status": "success",
-        "language": language,
-        "packs": default_packs,
-        "note": "Showing default packs (CodeQL CLI unavailable)",
-    }
+    response["packs"] = packs
+    return response
