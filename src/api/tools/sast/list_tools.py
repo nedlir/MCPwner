@@ -11,6 +11,7 @@ from config.languages import (
     JOERN_LANGUAGES,
     NODEJSSCAN_LANGUAGES,
     OPENGREP_LANGUAGES,
+    PHPSTAN_LANGUAGES,
     PMD_LANGUAGES,
     PSALM_LANGUAGES,
     SEMGREP_LANGUAGES,
@@ -77,6 +78,13 @@ SAST_TOOLS = {
             "Open-source multi-language SAST engine supporting 30+ languages with pattern-based analysis"
         ),
         "languages": OPENGREP_LANGUAGES,
+    },
+    "phpstan": {
+        "name": "PHPStan",
+        "description": (
+            "PHP static analysis tool with WordPress-aware type checking via phpstan-wordpress extension"
+        ),
+        "languages": PHPSTAN_LANGUAGES,
     },
 }
 

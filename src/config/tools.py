@@ -69,6 +69,7 @@ _SPECS: Tuple[ToolSpec, ...] = (
     _spec("joern", _SAST, ("joern",), "http://joern:8089"),
     _spec("yasa", _SAST, ("yasa",), "http://yasa:8095"),
     _spec("opengrep", _SAST, ("opengrep",), "http://opengrep:8096"),
+    _spec("phpstan", _SAST, ("phpstan",), "http://phpstan:8097"),
     _spec("osv-scanner", _SCA, ("osv_scanner",), "http://osv-scanner:8100"),
     _spec("grype", _SCA, ("grype",), "http://grype:8101"),
     _spec("retirejs", _SCA, ("retirejs",), "http://retirejs:8104"),

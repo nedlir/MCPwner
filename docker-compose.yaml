@@ -66,6 +66,9 @@ services:
       psalm:
         condition: service_healthy
         required: false
+      phpstan:
+        condition: service_healthy
+        required: false
       nodejsscan:
         condition: service_healthy
         required: false
@@ -485,6 +488,36 @@ services:
 
     profiles:
       - psalm
+      - sast
+  phpstan:
+
+    build:
+      context: .
+      dockerfile: docker/sast/phpstan/Dockerfile
+    container_name: phpstan-scanner
+    env_file:
+      - docker/common/python.env
+    read_only: false
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - workspaces:/workspaces
+    tmpfs:
+      - /tmp:noexec,nosuid,size=1g
+    networks:
+      - mcpwner-internal
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen(\"http://localhost:8097/health\")"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+    profiles:
+      - phpstan
       - sast
   nodejsscan:
 

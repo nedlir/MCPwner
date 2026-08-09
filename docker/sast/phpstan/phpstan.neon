@@ -1,0 +1,11 @@
+includes:
+    - /root/.composer/vendor/szepeviktor/phpstan-wordpress/extension.neon
+
+parameters:
+    level: 5
+    paths:
+        - .
+    excludePaths:
+        - vendor
+    scanDirectories:
+        - /root/.composer/vendor/php-stubs/wordpress-stubs

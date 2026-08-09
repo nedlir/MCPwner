@@ -72,6 +72,8 @@ PMD_LANGUAGES: List[str] = [
 
 PSALM_LANGUAGES: List[str] = ["php"]
 
+PHPSTAN_LANGUAGES: List[str] = ["php"]
+
 NODEJSSCAN_LANGUAGES: List[str] = ["javascript", "typescript"]
 
 JOERN_LANGUAGES: List[str] = [
