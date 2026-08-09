@@ -13,9 +13,13 @@ clients/services and extra constructor dependencies, so they stay wired
 explicitly in ``deps.py``.
 """
 
+import logging
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Dict, List, Tuple
+
+import yaml
 
 
 class ToolCategory(str, Enum):
@@ -114,6 +118,38 @@ _SPECS: Tuple[ToolSpec, ...] = (
     _spec("interactsh-client", _DAST, ("dast", "interactsh_client"), "http://interactsh-client:8167"),
     _spec("poc-sandbox", _POC, ("poc", "poc_sandbox"), "http://poc-sandbox:8134"),
 )
+
+_logger = logging.getLogger(__name__)
+
+
+def _load_addon_specs() -> Tuple[ToolSpec, ...]:
+    """Discover ToolSpecs declared by installed addons in addons/*/manifest.yaml."""
+    specs: List[ToolSpec] = []
+    addons_dir = Path(__file__).resolve().parents[2] / "addons"
+    if not addons_dir.is_dir():
+        return ()
+    for manifest_path in sorted(addons_dir.glob("*/manifest.yaml")):
+        try:
+            data = yaml.safe_load(manifest_path.read_text())
+            for tool in data.get("tools", []):
+                category = tool["category"]
+                specs.append(
+                    ToolSpec(
+                        name=tool["name"],
+                        category=category,
+                        config_path=tuple(tool["config_path"]),
+                        default_url=tool["default_url"],
+                    )
+                )
+            _logger.info(
+                f"Loaded {len(data.get('tools', []))} tool(s) from addon '{manifest_path.parent.name}'"
+            )
+        except Exception as e:
+            _logger.warning(f"Failed to load addon manifest {manifest_path}: {e}")
+    return tuple(specs)
+
+
+_SPECS = _SPECS + _load_addon_specs()
 
 TOOL_REGISTRY: Dict[str, ToolSpec] = {spec.name: spec for spec in _SPECS}
 

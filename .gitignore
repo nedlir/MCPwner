@@ -38,3 +38,6 @@ config/config.yaml
 !.github/**/*.md
 
 .claude
+
+# Addon symlinks (installed by addon repos)
+addons/
