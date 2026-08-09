@@ -1,0 +1,112 @@
+rules:
+  - id: wp-ajax-nopriv-handler
+    pattern-either:
+      - pattern: add_action('wp_ajax_nopriv_$ACTION', '$CALLBACK')
+      - pattern: add_action('wp_ajax_nopriv_$ACTION', [$OBJ, '$METHOD'])
+      - pattern: add_action('wp_ajax_nopriv_$ACTION', array($OBJ, '$METHOD'))
+      - pattern: add_action('wp_ajax_nopriv_$ACTION', function(...) { ... })
+    message: >
+      Unauthenticated AJAX handler registered via wp_ajax_nopriv_.
+      Verify the callback has current_user_can() and nonce checks.
+    languages: [php]
+    severity: WARNING
+    metadata:
+      category: security
+      subcategory: broken-access-control
+      cwe: "CWE-862"
+
+  - id: wp-ajax-no-nonce-check
+    patterns:
+      - pattern-either:
+          - pattern: add_action('wp_ajax_$ACTION', '$CALLBACK')
+          - pattern: add_action('wp_ajax_$ACTION', [$OBJ, '$METHOD'])
+          - pattern: add_action('wp_ajax_$ACTION', array($OBJ, '$METHOD'))
+          - pattern: add_action('admin_post_$ACTION', '$CALLBACK')
+          - pattern: add_action('admin_post_$ACTION', [$OBJ, '$METHOD'])
+          - pattern: add_action('admin_post_$ACTION', array($OBJ, '$METHOD'))
+          - pattern: add_action('admin_action_$ACTION', '$CALLBACK')
+          - pattern: add_action('admin_action_$ACTION', [$OBJ, '$METHOD'])
+          - pattern: add_action('admin_action_$ACTION', array($OBJ, '$METHOD'))
+      - pattern-not-inside: |
+          ...
+          check_ajax_referer(...);
+          ...
+      - pattern-not-inside: |
+          ...
+          wp_verify_nonce(...);
+          ...
+      - pattern-not-inside: |
+          ...
+          check_admin_referer(...);
+          ...
+    message: >
+      AJAX/admin handler missing nonce verification in registration scope.
+      Vulnerable to CSRF if it performs state-changing operations.
+    languages: [php]
+    severity: WARNING
+    metadata:
+      category: security
+      subcategory: csrf
+      cwe: "CWE-352"
+
+  - id: wp-is-admin-as-auth
+    patterns:
+      - pattern-either:
+          - pattern: |
+              if (is_admin()) { ... }
+          - pattern: |
+              if (!is_admin()) { return; }
+          - pattern: |
+              if (!is_admin()) { die(...); }
+          - pattern: |
+              if (!is_admin()) { wp_die(...); }
+          - pattern: |
+              if (!is_admin()) { exit; }
+      - pattern-not-inside: |
+          ...
+          current_user_can(...);
+          ...
+    message: >
+      is_admin() used as an authorization check. is_admin() only verifies the
+      request targets /wp-admin/ — any authenticated user can access it.
+      Use current_user_can() for actual permission checks.
+    languages: [php]
+    severity: WARNING
+    metadata:
+      category: security
+      subcategory: broken-access-control
+      cwe: "CWE-862"
+
+  - id: wp-rest-route-permissive-callback
+    patterns:
+      - pattern: register_rest_route($NAMESPACE, $ROUTE, array('permission_callback' => '__return_true', ...));
+    message: >
+      REST route with __return_true permission_callback — explicitly public.
+      Verify this is intentional and no sensitive operations are exposed.
+    languages: [php]
+    severity: WARNING
+    metadata:
+      category: security
+      subcategory: broken-access-control
+      cwe: "CWE-862"
+
+  - id: wp-init-hook-state-change
+    pattern-either:
+      - pattern: add_action('init', '$CALLBACK')
+      - pattern: add_action('init', [$OBJ, '$METHOD'])
+      - pattern: add_action('init', array($OBJ, '$METHOD'))
+      - pattern: add_action('admin_init', '$CALLBACK')
+      - pattern: add_action('admin_init', [$OBJ, '$METHOD'])
+      - pattern: add_action('admin_init', array($OBJ, '$METHOD'))
+      - pattern: add_action('template_redirect', '$CALLBACK')
+      - pattern: add_action('template_redirect', [$OBJ, '$METHOD'])
+      - pattern: add_action('template_redirect', array($OBJ, '$METHOD'))
+    message: >
+      Handler on init/admin_init/template_redirect fires for all visitors.
+      If it performs state-changing operations, verify it checks current_user_can().
+    languages: [php]
+    severity: INFO
+    metadata:
+      category: security
+      subcategory: broken-access-control
+      cwe: "CWE-862"

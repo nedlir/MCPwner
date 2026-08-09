@@ -1,0 +1,108 @@
+rules:
+  - id: wp-reflected-xss-echo
+    patterns:
+      - pattern-either:
+          - pattern: echo $_GET[$KEY];
+          - pattern: echo $_POST[$KEY];
+          - pattern: echo $_REQUEST[$KEY];
+          - pattern: echo $_SERVER[$KEY];
+          - pattern: print($_GET[$KEY]);
+          - pattern: print($_POST[$KEY]);
+          - pattern: print($_REQUEST[$KEY]);
+          - pattern: print($_SERVER[$KEY]);
+          - pattern: printf("...", $_GET[$KEY]);
+          - pattern: printf("...", $_POST[$KEY]);
+          - pattern: printf("...", $_REQUEST[$KEY]);
+      - pattern-not: echo esc_html(...);
+      - pattern-not: echo esc_attr(...);
+      - pattern-not: echo esc_url(...);
+      - pattern-not: echo wp_kses(...);
+      - pattern-not: echo wp_kses_post(...);
+      - pattern-not: echo intval(...);
+      - pattern-not: echo absint(...);
+    message: >
+      User input echoed without WP escaping function.
+      Use esc_html(), esc_attr(), or esc_url() depending on context.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: xss
+      cwe: "CWE-79"
+
+  - id: wp-xss-variable-echo
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $VAR = $_GET[$KEY];
+              ...
+              echo $VAR;
+          - pattern: |
+              $VAR = $_POST[$KEY];
+              ...
+              echo $VAR;
+          - pattern: |
+              $VAR = $_REQUEST[$KEY];
+              ...
+              echo $VAR;
+      - pattern-not-inside: |
+          ...
+          $VAR = esc_html(...);
+          ...
+      - pattern-not-inside: |
+          ...
+          $VAR = esc_attr(...);
+          ...
+      - pattern-not-inside: |
+          ...
+          $VAR = sanitize_text_field(...);
+          ...
+    message: >
+      User input stored in variable and echoed without escaping.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: xss
+      cwe: "CWE-79"
+
+  - id: wp-admin-notices-xss
+    patterns:
+      - pattern-inside: |
+          add_action('admin_notices', ...);
+          ...
+      - pattern-either:
+          - pattern: echo $_GET[$KEY];
+          - pattern: echo $_POST[$KEY];
+          - pattern: echo $_REQUEST[$KEY];
+    message: >
+      User input echoed in admin_notices hook without escaping.
+      admin_notices renders in the WordPress dashboard — XSS here
+      affects any admin who loads the dashboard.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: xss
+      cwe: "CWE-79"
+
+  - id: wp-type-juggling-auth
+    pattern-either:
+      - pattern: |
+          if ($HASH == $INPUT) { ... }
+      - pattern: |
+          if ($INPUT == $HASH) { ... }
+      - pattern: |
+          if ($TOKEN == $INPUT) { ... }
+      - pattern: |
+          if ($INPUT == $TOKEN) { ... }
+    message: >
+      Loose comparison (==) in potential auth context. PHP type juggling
+      can bypass hash/token comparison ("0e..." == 0 is true).
+      Use strict comparison (===) or hash_equals().
+    languages: [php]
+    severity: WARNING
+    metadata:
+      category: security
+      subcategory: type-juggling
+      cwe: "CWE-697"

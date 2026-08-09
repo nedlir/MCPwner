@@ -1,0 +1,88 @@
+rules:
+  - id: wp-sqli-direct-interpolation
+    patterns:
+      - pattern-either:
+          - pattern: $WPDB->query("..." . $INPUT . "...")
+          - pattern: $WPDB->query("...$INPUT...")
+          - pattern: $WPDB->get_var("..." . $INPUT . "...")
+          - pattern: $WPDB->get_var("...$INPUT...")
+          - pattern: $WPDB->get_row("..." . $INPUT . "...")
+          - pattern: $WPDB->get_row("...$INPUT...")
+          - pattern: $WPDB->get_results("..." . $INPUT . "...")
+          - pattern: $WPDB->get_results("...$INPUT...")
+          - pattern: $WPDB->get_col("..." . $INPUT . "...")
+          - pattern: $WPDB->get_col("...$INPUT...")
+      - pattern-not: $WPDB->query($WPDB->prepare(...))
+      - pattern-not: $WPDB->get_var($WPDB->prepare(...))
+      - pattern-not: $WPDB->get_row($WPDB->prepare(...))
+      - pattern-not: $WPDB->get_results($WPDB->prepare(...))
+      - pattern-not: $WPDB->get_col($WPDB->prepare(...))
+    message: >
+      Direct string interpolation in $wpdb query without $wpdb->prepare().
+      SQL injection if $INPUT is user-controlled.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: sqli
+      cwe: "CWE-89"
+
+  - id: wp-sqli-esc-sql-orderby
+    pattern-either:
+      - pattern: $WPDB->query("..." . esc_sql($INPUT) . "...")
+      - pattern: $WPDB->get_results("..." . esc_sql($INPUT) . "...")
+      - pattern: $WPDB->prepare("..." . esc_sql($INPUT) . "...", ...)
+    message: >
+      esc_sql() used for query building. esc_sql() only escapes values inside
+      quoted strings — ORDER BY and other unquoted contexts are still injectable.
+      Use sanitize_sql_orderby() or a whitelist instead.
+    languages: [php]
+    severity: WARNING
+    metadata:
+      category: security
+      subcategory: sqli
+      cwe: "CWE-89"
+
+  - id: wp-sqli-prepare-format-string
+    patterns:
+      - pattern-either:
+          - pattern: $WPDB->prepare("..." . $INPUT . "...", ...)
+          - pattern: $WPDB->prepare("...$INPUT...", ...)
+      - pattern-not: $WPDB->prepare("..." . $WPDB->$METHOD(...) . "...", ...)
+    message: >
+      String interpolation in $wpdb->prepare() format string itself.
+      The format string is not parameterized — this bypasses prepare() protection.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: sqli
+      cwe: "CWE-89"
+
+  - id: wp-sqli-variable-in-query
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $VAR = $_POST[$KEY];
+              ...
+              $WPDB->query("..." . $VAR . "...");
+          - pattern: |
+              $VAR = $_GET[$KEY];
+              ...
+              $WPDB->query("..." . $VAR . "...");
+          - pattern: |
+              $VAR = $_REQUEST[$KEY];
+              ...
+              $WPDB->query("..." . $VAR . "...");
+      - pattern-not-inside: |
+          ...
+          $WPDB->prepare(...);
+          ...
+    message: >
+      User input stored in variable and interpolated into $wpdb query.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: sqli
+      cwe: "CWE-89"

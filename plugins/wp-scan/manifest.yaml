@@ -1,0 +1,23 @@
+name: wp-scan
+version: "0.2.0"
+description: "WordPress security scanning plugin for MCPwner"
+
+tools:
+  - name: wpscan
+    category: reconnaissance
+    config_path: ["reconnaissance", "wpscan"]
+    default_url: "http://wpscan:8200"
+
+  - name: phpggc
+    category: dast
+    config_path: ["dast", "phpggc"]
+    default_url: "http://phpggc:8201"
+
+  - name: cmseek
+    category: reconnaissance
+    config_path: ["reconnaissance", "cmseek"]
+    default_url: "http://cmseek:8202"
+
+profiles:
+  - wp-range
+  - wp-scan

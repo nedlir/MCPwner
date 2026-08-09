@@ -26,6 +26,7 @@
 - [Overview](#overview)
 - [Workflow](#workflow)
 - [Integrated Tools](#integrated-tools)
+- [Plugins](#plugins)
 - [Installation](#installation)
 - [Documentation](#documentation)
 - [Architecture](#architecture)
@@ -136,6 +137,48 @@ The ledger uses deep-merge upserts, so a later phase's `review` verdict never cl
 The PoC sandbox runs agent-authored Python/bash exploit scripts inside the target network and returns a **deterministic oracle verdict** (pass/fail based on exit code or explicit markers). This is how MCPwner proves logic bugs, IDOR/BOLA, race conditions, and access-control bypasses that off-the-shelf DAST cannot express.
 
 </div>
+
+## Plugins
+
+MCPwner supports an optional plugin system for domain-specific tooling. Plugins add Docker services, custom scanning rules, and report templates without modifying the core. MCPwner works with or without any plugins installed.
+
+### Available Plugins
+
+| Plugin | Description | Services Added |
+|--------|-------------|---------------|
+| **wp-scan** | WordPress security scanning — WP testing range with Xdebug, WPScan enumeration, PHPGGC deserialization chains, CMSeeK CMS detection, WP-aware semgrep/joern rules | `wp-range`, `wp-db`, `wpscan-scanner`, `phpggc-service`, `cmseek-service` |
+
+### Enabling a Plugin
+
+1. Add the plugin name to `.env`:
+   ```bash
+   PLUGINS=wp-scan
+   COMPOSE_PROFILES=sast,dast,...,wp-scan
+   ```
+
+2. Use the compose wrapper to start services (auto-includes plugin compose files):
+   ```bash
+   ./scripts/compose.sh up -d --build
+   ```
+
+   Or use manual `-f` stacking:
+   ```bash
+   docker compose -f docker-compose.yaml -f plugins/wp-scan/docker-compose.yaml --profile wp-scan up -d
+   ```
+
+Plugin tools (e.g., `wpscan`, `phpggc`) register automatically via `manifest.yaml` and appear as MCP tools when their containers are healthy.
+
+### Writing a Plugin
+
+A plugin is a directory under `plugins/` with:
+- `docker-compose.yaml` — services (build contexts relative to project root for `-f` stacking)
+- `manifest.yaml` — tool registration (name, category, config path, default URL)
+- `docker/` — Dockerfiles and service code
+- `rules/` — custom SAST rules (optional)
+- `templates/` — report templates (optional)
+- `install.sh` / `uninstall.sh` — setup scripts for external installations
+
+Plugins can also live in a separate repository and be linked into `plugins/` via symlink or `install.sh`.
 
 ## Installation
 

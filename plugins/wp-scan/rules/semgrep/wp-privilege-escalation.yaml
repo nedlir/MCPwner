@@ -1,0 +1,154 @@
+rules:
+  - id: wp-arbitrary-option-update
+    patterns:
+      - pattern-either:
+          - pattern: update_option($_POST[$KEY], ...)
+          - pattern: update_option($_GET[$KEY], ...)
+          - pattern: update_option($_REQUEST[$KEY], ...)
+          - pattern: update_option($USERVAR, $_POST[$VAL])
+          - pattern: update_option($USERVAR, $_GET[$VAL])
+          - pattern: update_option($USERVAR, $_REQUEST[$VAL])
+          - pattern: |
+              $KEY = $_POST[$NAME];
+              ...
+              update_option($KEY, ...);
+          - pattern: |
+              $KEY = $_GET[$NAME];
+              ...
+              update_option($KEY, ...);
+    message: >
+      update_option() with user-controlled option name or value.
+      Can set users_can_register=1 and default_role=administrator for privilege escalation.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: privilege-escalation
+      cwe: "CWE-269"
+
+  - id: wp-arbitrary-user-meta-update
+    patterns:
+      - pattern-either:
+          - pattern: update_user_meta($ID, $_POST[$KEY], ...)
+          - pattern: update_user_meta($ID, $_GET[$KEY], ...)
+          - pattern: update_user_meta($ID, $_REQUEST[$KEY], ...)
+          - pattern: |
+              $KEY = $_POST[$NAME];
+              ...
+              update_user_meta($ID, $KEY, ...);
+          - pattern: |
+              $KEY = $_GET[$NAME];
+              ...
+              update_user_meta($ID, $KEY, ...);
+    message: >
+      update_user_meta() with user-controlled meta_key.
+      Can set wp_capabilities to {administrator:1} for privilege escalation.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: privilege-escalation
+      cwe: "CWE-269"
+
+  - id: wp-insert-user-controlled-role
+    pattern-either:
+      - pattern: wp_insert_user(array(..., 'role' => $_POST[$ROLE], ...))
+      - pattern: wp_insert_user(array(..., 'role' => $_GET[$ROLE], ...))
+      - pattern: wp_insert_user(array(..., 'role' => $_REQUEST[$ROLE], ...))
+      - pattern: wp_insert_user([..., 'role' => $_POST[$ROLE], ...])
+      - pattern: wp_insert_user([..., 'role' => $_GET[$ROLE], ...])
+      - pattern: wp_insert_user([..., 'role' => $_REQUEST[$ROLE], ...])
+    message: >
+      wp_insert_user() with user-controlled role parameter.
+      Allows registration with administrator role.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: privilege-escalation
+      cwe: "CWE-269"
+
+  - id: wp-set-auth-cookie-user-controlled
+    pattern-either:
+      - pattern: wp_set_auth_cookie($_POST[$ID])
+      - pattern: wp_set_auth_cookie($_GET[$ID])
+      - pattern: wp_set_auth_cookie($_REQUEST[$ID])
+      - pattern: |
+          $UID = $_POST[$KEY];
+          ...
+          wp_set_auth_cookie($UID);
+      - pattern: |
+          $UID = $_GET[$KEY];
+          ...
+          wp_set_auth_cookie($UID);
+    message: >
+      wp_set_auth_cookie() with user-controlled user ID.
+      Allows logging in as any user including administrator.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: privilege-escalation
+      cwe: "CWE-269"
+
+  - id: wp-set-current-user-controlled
+    pattern-either:
+      - pattern: wp_set_current_user($_POST[$ID])
+      - pattern: wp_set_current_user($_GET[$ID])
+      - pattern: wp_set_current_user($_REQUEST[$ID])
+      - pattern: |
+          $UID = $_POST[$KEY];
+          ...
+          wp_set_current_user($UID);
+      - pattern: |
+          $UID = $_GET[$KEY];
+          ...
+          wp_set_current_user($UID);
+    message: >
+      wp_set_current_user() with user-controlled ID.
+      Bypasses current_user_can() checks downstream.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: privilege-escalation
+      cwe: "CWE-269"
+
+  - id: wp-set-role-unprotected
+    pattern-either:
+      - pattern: $USER->set_role($_POST[$ROLE])
+      - pattern: $USER->set_role($_GET[$ROLE])
+      - pattern: $USER->set_role($_REQUEST[$ROLE])
+      - pattern: |
+          $ROLE = $_POST[$KEY];
+          ...
+          $USER->set_role($ROLE);
+      - pattern: |
+          $ROLE = $_GET[$KEY];
+          ...
+          $USER->set_role($ROLE);
+    message: >
+      WP_User::set_role() with user-controlled role value.
+      Direct privilege escalation to any role.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: privilege-escalation
+      cwe: "CWE-269"
+
+  - id: wp-update-user-controlled-data
+    pattern-either:
+      - pattern: wp_update_user($_POST)
+      - pattern: wp_update_user($_REQUEST)
+      - pattern: wp_update_user(array(..., 'role' => $ROLE, ...))
+      - pattern: wp_update_user([..., 'role' => $ROLE, ...])
+    message: >
+      wp_update_user() with potentially user-controlled data.
+      If role field is writable, allows privilege escalation.
+    languages: [php]
+    severity: WARNING
+    metadata:
+      category: security
+      subcategory: privilege-escalation
+      cwe: "CWE-269"

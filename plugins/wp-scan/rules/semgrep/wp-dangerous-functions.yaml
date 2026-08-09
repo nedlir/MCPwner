@@ -1,0 +1,281 @@
+rules:
+  - id: wp-unserialize-user-input
+    pattern-either:
+      - pattern: unserialize($_GET[$KEY])
+      - pattern: unserialize($_POST[$KEY])
+      - pattern: unserialize($_REQUEST[$KEY])
+      - pattern: maybe_unserialize($_GET[$KEY])
+      - pattern: maybe_unserialize($_POST[$KEY])
+      - pattern: maybe_unserialize($_REQUEST[$KEY])
+      - pattern: |
+          $VAR = $_POST[$KEY];
+          ...
+          unserialize($VAR);
+      - pattern: |
+          $VAR = $_GET[$KEY];
+          ...
+          unserialize($VAR);
+      - pattern: |
+          $VAR = $_POST[$KEY];
+          ...
+          maybe_unserialize($VAR);
+      - pattern: |
+          $VAR = $_GET[$KEY];
+          ...
+          maybe_unserialize($VAR);
+    message: >
+      unserialize() / maybe_unserialize() on user input.
+      PHP Object Injection — confirm with phpggc gadget chains.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: object-injection
+      cwe: "CWE-502"
+
+  - id: wp-ssrf-user-url
+    pattern-either:
+      - pattern: wp_remote_get($_GET[$KEY])
+      - pattern: wp_remote_get($_POST[$KEY])
+      - pattern: wp_remote_get($_REQUEST[$KEY])
+      - pattern: wp_remote_post($_GET[$KEY], ...)
+      - pattern: wp_remote_post($_POST[$KEY], ...)
+      - pattern: wp_remote_post($_REQUEST[$KEY], ...)
+      - pattern: wp_safe_remote_get($_GET[$KEY])
+      - pattern: wp_safe_remote_get($_POST[$KEY])
+      - pattern: wp_safe_remote_get($_REQUEST[$KEY])
+      - pattern: file_get_contents($_GET[$KEY])
+      - pattern: file_get_contents($_POST[$KEY])
+      - pattern: file_get_contents($_REQUEST[$KEY])
+      - pattern: |
+          $URL = $_POST[$KEY];
+          ...
+          wp_remote_get($URL);
+      - pattern: |
+          $URL = $_GET[$KEY];
+          ...
+          wp_remote_get($URL);
+      - pattern: |
+          $URL = $_POST[$KEY];
+          ...
+          wp_remote_post($URL, ...);
+      - pattern: |
+          $URL = $_GET[$KEY];
+          ...
+          wp_remote_post($URL, ...);
+      - pattern: |
+          $URL = $_POST[$KEY];
+          ...
+          file_get_contents($URL);
+      - pattern: |
+          $URL = $_GET[$KEY];
+          ...
+          file_get_contents($URL);
+    message: >
+      HTTP request with user-controlled URL. Server-Side Request Forgery.
+      Confirm with interactsh-client OOB callback.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: ssrf
+      cwe: "CWE-918"
+
+  - id: wp-file-ops-user-path
+    pattern-either:
+      - pattern: unlink($_GET[$KEY])
+      - pattern: unlink($_POST[$KEY])
+      - pattern: unlink($_REQUEST[$KEY])
+      - pattern: file_get_contents($_GET[$KEY])
+      - pattern: file_get_contents($_POST[$KEY])
+      - pattern: file_get_contents($_REQUEST[$KEY])
+      - pattern: file_put_contents($_GET[$KEY], ...)
+      - pattern: file_put_contents($_POST[$KEY], ...)
+      - pattern: move_uploaded_file($FILE, $_POST[$KEY])
+      - pattern: move_uploaded_file($FILE, $_GET[$KEY])
+      - pattern: |
+          $PATH = $_POST[$KEY];
+          ...
+          unlink($PATH);
+      - pattern: |
+          $PATH = $_GET[$KEY];
+          ...
+          unlink($PATH);
+      - pattern: |
+          $PATH = $_POST[$KEY];
+          ...
+          file_get_contents($PATH);
+      - pattern: |
+          $PATH = $_GET[$KEY];
+          ...
+          file_get_contents($PATH);
+      - pattern: |
+          $PATH = $_POST[$KEY];
+          ...
+          file_put_contents($PATH, ...);
+    message: >
+      File operation with user-controlled path.
+      Arbitrary file read/delete/upload depending on the operation.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: file-operations
+      cwe: "CWE-22"
+
+  - id: wp-lfi-include
+    pattern-either:
+      - pattern: include($_GET[$KEY])
+      - pattern: include($_POST[$KEY])
+      - pattern: include($_REQUEST[$KEY])
+      - pattern: require($_GET[$KEY])
+      - pattern: require($_POST[$KEY])
+      - pattern: require($_REQUEST[$KEY])
+      - pattern: include_once($_GET[$KEY])
+      - pattern: include_once($_POST[$KEY])
+      - pattern: require_once($_GET[$KEY])
+      - pattern: require_once($_POST[$KEY])
+      - pattern: |
+          $FILE = $_GET[$KEY];
+          ...
+          include($FILE);
+      - pattern: |
+          $FILE = $_POST[$KEY];
+          ...
+          include($FILE);
+      - pattern: |
+          $FILE = $_GET[$KEY];
+          ...
+          require($FILE);
+      - pattern: |
+          $FILE = $_POST[$KEY];
+          ...
+          require($FILE);
+      - pattern: include("..." . $_GET[$KEY])
+      - pattern: include("..." . $_POST[$KEY])
+      - pattern: require("..." . $_GET[$KEY])
+      - pattern: require("..." . $_POST[$KEY])
+    message: >
+      Local File Inclusion with user-controlled path.
+      Can lead to RCE via log poisoning, PHP filter chains, or phar deserialization.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: lfi
+      cwe: "CWE-98"
+
+  - id: wp-rce-eval
+    pattern-either:
+      - pattern: eval($_GET[$KEY])
+      - pattern: eval($_POST[$KEY])
+      - pattern: eval($_REQUEST[$KEY])
+      - pattern: system($_GET[$KEY])
+      - pattern: system($_POST[$KEY])
+      - pattern: exec($_GET[$KEY])
+      - pattern: exec($_POST[$KEY])
+      - pattern: passthru($_GET[$KEY])
+      - pattern: passthru($_POST[$KEY])
+      - pattern: shell_exec($_GET[$KEY])
+      - pattern: shell_exec($_POST[$KEY])
+      - pattern: popen($_GET[$KEY], ...)
+      - pattern: popen($_POST[$KEY], ...)
+      - pattern: proc_open($_GET[$KEY], ...)
+      - pattern: proc_open($_POST[$KEY], ...)
+      - pattern: |
+          $CMD = $_POST[$KEY];
+          ...
+          system($CMD);
+      - pattern: |
+          $CMD = $_GET[$KEY];
+          ...
+          system($CMD);
+      - pattern: |
+          $CMD = $_POST[$KEY];
+          ...
+          exec($CMD);
+      - pattern: |
+          $CMD = $_GET[$KEY];
+          ...
+          exec($CMD);
+      - pattern: |
+          $CODE = $_POST[$KEY];
+          ...
+          eval($CODE);
+      - pattern: |
+          $CODE = $_GET[$KEY];
+          ...
+          eval($CODE);
+    message: >
+      Code/command execution with user-controlled input. Remote Code Execution.
+    languages: [php]
+    severity: ERROR
+    metadata:
+      category: security
+      subcategory: rce
+      cwe: "CWE-94"
+
+  - id: wp-open-redirect
+    patterns:
+      - pattern-either:
+          - pattern: wp_redirect($_GET[$KEY])
+          - pattern: wp_redirect($_POST[$KEY])
+          - pattern: wp_redirect($_REQUEST[$KEY])
+          - pattern: |
+              $URL = $_GET[$KEY];
+              ...
+              wp_redirect($URL);
+          - pattern: |
+              $URL = $_POST[$KEY];
+              ...
+              wp_redirect($URL);
+      - pattern-not: wp_safe_redirect(...)
+    message: >
+      wp_redirect() with user-controlled URL without wp_validate_redirect().
+      Use wp_safe_redirect() for redirects based on user input.
+    languages: [php]
+    severity: WARNING
+    metadata:
+      category: security
+      subcategory: open-redirect
+      cwe: "CWE-601"
+
+  - id: wp-nonce-leaked-frontend
+    pattern-either:
+      - pattern: wp_localize_script($HANDLE, $OBJECT, array(..., 'nonce' => wp_create_nonce($ACTION), ...))
+      - pattern: wp_localize_script($HANDLE, $OBJECT, [..., 'nonce' => wp_create_nonce($ACTION), ...])
+      - pattern: wp_add_inline_script($HANDLE, "..." . wp_create_nonce($ACTION) . "...")
+    message: >
+      Nonce embedded in front-end JS via wp_localize_script/wp_add_inline_script.
+      If the corresponding action only checks the nonce (no current_user_can),
+      any visitor can scrape it and replay the action.
+    languages: [php]
+    severity: WARNING
+    metadata:
+      category: security
+      subcategory: nonce-leakage
+      cwe: "CWE-352"
+
+  - id: wp-upload-no-validation
+    patterns:
+      - pattern-either:
+          - pattern: wp_handle_upload(...)
+          - pattern: move_uploaded_file(...)
+          - pattern: wp_upload_bits(...)
+      - pattern-not-inside: |
+          ...
+          wp_check_filetype(...);
+          ...
+      - pattern-not-inside: |
+          ...
+          wp_check_filetype_and_ext(...);
+          ...
+    message: >
+      File upload without wp_check_filetype() validation.
+      May allow arbitrary file upload if extension/mime checks are missing.
+    languages: [php]
+    severity: WARNING
+    metadata:
+      category: security
+      subcategory: file-upload
+      cwe: "CWE-434"
