@@ -40,6 +40,7 @@ class CodeQLService:
         """Create CodeQL database for workspace."""
         source_path = self.repository.get_valid_workspace_path(workspace_id)
 
+        unanalyzed_languages: List[str] = []
         if not language:
             try:
                 detected_languages = self.linguist_service.detect_languages(workspace_id)
@@ -53,7 +54,10 @@ class CodeQLService:
             if not detected_languages:
                 raise ValueError("No supported languages detected in workspace")
             language = detected_languages[0]
-            if len(detected_languages) > 1:
+            # One database covers one language; the rest stay unscanned unless the
+            # caller is told to create databases for them too.
+            unanalyzed_languages = detected_languages[1:]
+            if unanalyzed_languages:
                 logger.info(f"Detected {detected_languages}; analyzing dominant language '{language}'")
 
         if language not in CODEQL_LANGUAGES:
@@ -111,7 +115,9 @@ class CodeQLService:
             raise RuntimeError(f"Database creation failed: {e}")
 
         self.repository.save_database(database)
-        return database.model_dump()
+        payload = database.model_dump()
+        payload["unanalyzed_languages"] = unanalyzed_languages
+        return payload
 
     def list_databases(self, workspace_id: str) -> List[Dict[str, Any]]:
         """List databases for workspace."""

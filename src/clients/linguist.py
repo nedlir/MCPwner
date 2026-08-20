@@ -71,8 +71,9 @@ class LinguistClient(BaseClient):
                     }
                 # Several linguist names collapse onto one CodeQL language
                 # (C/C++ -> cpp, TSX/TypeScript -> typescript), so accumulate.
-                language_stats[codeql_lang]["bytes"] += stats.get("size", 0)
-                language_stats[codeql_lang]["percentage"] += stats.get("percentage", 0.0)
+                # github-linguist --json emits percentage as a quoted string (e.g. "37.50").
+                language_stats[codeql_lang]["bytes"] += int(stats.get("size", 0) or 0)
+                language_stats[codeql_lang]["percentage"] += float(stats.get("percentage", 0.0) or 0.0)
 
             # Callers analyze languages[0], so lead with the dominant language.
             detected_languages.sort(key=lambda lang: language_stats[lang]["bytes"], reverse=True)

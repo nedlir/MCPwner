@@ -174,9 +174,16 @@ def parse_sarif(
             primary_location = locations[0].get("physicalLocation", {})
             artifact_location = primary_location.get("artifactLocation", {})
             region = primary_location.get("region", {})
+            # --sarif-add-snippets attaches the code to contextRegion, not region.
+            context_region = primary_location.get("contextRegion", {})
 
             file_path = artifact_location.get("uri", "")
             file_path = sanitize_path(file_path, workspace_id, ws_path)
+
+            start_line = region.get("startLine", 0)
+            snippet = region.get("snippet", {}).get("text") or context_region.get("snippet", {}).get(
+                "text", ""
+            )
 
             finding = {
                 "rule_id": rule_id,
@@ -184,10 +191,11 @@ def parse_sarif(
                 "severity": result.get("level", "warning"),
                 "message": result.get("message", {}).get("text", ""),
                 "file": file_path,
-                "start_line": region.get("startLine", 0),
-                "end_line": region.get("endLine", 0),
+                "start_line": start_line,
+                # CodeQL omits endLine for single-line alerts.
+                "end_line": region.get("endLine", start_line),
                 "start_column": region.get("startColumn", 0),
-                "snippet": region.get("snippet", {}).get("text", ""),
+                "snippet": snippet,
                 "description": rule.get("shortDescription", {}).get("text", ""),
                 "help": rule.get("help", {}).get("text", ""),
             }

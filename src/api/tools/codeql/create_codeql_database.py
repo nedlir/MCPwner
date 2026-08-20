@@ -35,4 +35,13 @@ def create_codeql_database(workspace_id: str, language: Optional[str] = None) ->
         response["message"] = (
             "Database creation is running in the background. Queries will auto-wait for finalization."
         )
+
+    # Without this the caller cannot tell that a polyglot repo was only partially covered.
+    unanalyzed = result.get("unanalyzed_languages") or []
+    if unanalyzed:
+        response["unanalyzed_languages"] = unanalyzed
+        response["coverage_warning"] = (
+            f"This database only covers '{result['language']}'. Also detected: "
+            f"{', '.join(unanalyzed)}. Create a database per language to scan them."
+        )
     return response

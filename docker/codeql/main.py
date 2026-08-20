@@ -26,6 +26,16 @@ QUERY_TIMEOUT_SECONDS = int(os.environ.get("CODEQL_QUERY_TIMEOUT_SECONDS", "3600
 DB_CREATE_TIMEOUT_SECONDS = int(os.environ.get("CODEQL_DB_CREATE_TIMEOUT_SECONDS", "3600"))
 
 
+# Fallback tracer for C/C++ trees with no build system: syntax-only compile every
+# unit (`|| true` so one bad unit doesn't fail extraction). A script file, not
+# --command, because CodeQL re-tokenizes --command and mangles the nested quoting.
+CPP_SYNTAX_ONLY_SWEEP = r"""#!/bin/sh
+find . -type f \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.cxx' \
+  -o -name '*.c++' \) -print0 |
+  xargs -0 -r -n1 -I{} sh -c 'gcc -fsyntax-only -w "$1" || true' _ {}
+"""
+
+
 class CreateDatabaseRequest(BaseModel):
     workspace_id: str
     language: str
@@ -79,6 +89,10 @@ def get_version():
         return {"available": False, "error": str(e)}
 
 
+def _has_no_build_system(result: subprocess.CompletedProcess) -> bool:
+    return "No supported build system detected" in (result.stderr or "") + (result.stdout or "")
+
+
 @app.post("/database/create")
 def create_database(request: CreateDatabaseRequest):
     try:
@@ -97,7 +111,8 @@ def create_database(request: CreateDatabaseRequest):
 
         lang = request.language.lower()
         interpreted = {"javascript", "typescript", "python", "ruby"}
-        # build-mode=none extracts Java/C#/Kotlin without a build (CodeQL >= 2.16).
+        # build-mode=none extracts Java/C#/Kotlin without a build (CodeQL >= 2.16);
+        # C/C++ is excluded because its build-mode=none is still pre-release.
         build_mode_none = {"java", "csharp", "kotlin"}
         logger.info(f"Checking language: '{request.language}'")
 
@@ -119,6 +134,21 @@ def create_database(request: CreateDatabaseRequest):
             text=True,
             timeout=DB_CREATE_TIMEOUT_SECONDS,
         )
+
+        if result.returncode != 0 and lang == "cpp" and _has_no_build_system(result):
+            logger.info("C/C++ autobuild found no build system — retrying with a syntax-only sweep")
+            sweep = Path(tempfile.mkdtemp(prefix="mcpwner_cpp_", dir="/tmp")) / "sweep.sh"
+            sweep.write_text(CPP_SYNTAX_ONLY_SWEEP)
+            sweep.chmod(0o755)
+            try:
+                result = subprocess.run(
+                    [*cmd, f"--command=/bin/sh {sweep}"],
+                    capture_output=True,
+                    text=True,
+                    timeout=DB_CREATE_TIMEOUT_SECONDS,
+                )
+            finally:
+                shutil.rmtree(sweep.parent, ignore_errors=True)
 
         if result.returncode != 0:
             logger.error(f"Database creation failed: {result.stderr}")
