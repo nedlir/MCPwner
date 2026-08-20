@@ -1,0 +1,43 @@
+name: llm-fuzzers
+version: "0.1.0"
+description: "LLM red-teaming and jailbreak fuzzing plugin for MCPwner"
+
+tools:
+  - name: garak
+    category: dast
+    config_path: ["dast", "garak"]
+    default_url: "http://garak:8210"
+
+  - name: fuzzyai
+    category: dast
+    config_path: ["dast", "fuzzyai"]
+    default_url: "http://fuzzyai:8211"
+
+  - name: turbofuzzllm
+    category: dast
+    config_path: ["dast", "turbofuzzllm"]
+    default_url: "http://turbofuzzllm:8212"
+
+  - name: deepteam
+    category: dast
+    config_path: ["dast", "deepteam"]
+    default_url: "http://deepteam:8213"
+
+  - name: promptfoo
+    category: dast
+    config_path: ["dast", "promptfoo"]
+    default_url: "http://promptfoo:8214"
+
+  - name: llmfuzzer
+    category: dast
+    config_path: ["dast", "llmfuzzer"]
+    default_url: "http://llmfuzzer:8215"
+
+profiles:
+  - llm-fuzzers
+  - garak
+  - fuzzyai
+  - turbofuzzllm
+  - deepteam
+  - promptfoo
+  - llmfuzzer

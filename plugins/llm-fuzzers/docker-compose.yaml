@@ -1,0 +1,134 @@
+services:
+  garak:
+    build:
+      context: plugins/llm-fuzzers
+      dockerfile: docker/garak/Dockerfile
+    container_name: garak-service
+    env_file:
+      - path: plugins/llm-fuzzers/.env
+        required: false
+    volumes:
+      - workspaces:/workspaces
+    networks:
+      - mcpwner-recon
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8210/health')"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    profiles:
+      - garak
+      - llm-fuzzers
+
+  fuzzyai:
+    build:
+      context: plugins/llm-fuzzers
+      dockerfile: docker/fuzzyai/Dockerfile
+    container_name: fuzzyai-service
+    env_file:
+      - path: plugins/llm-fuzzers/.env
+        required: false
+    volumes:
+      - workspaces:/workspaces
+    networks:
+      - mcpwner-recon
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8211/health')"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    profiles:
+      - fuzzyai
+      - llm-fuzzers
+
+  turbofuzzllm:
+    build:
+      context: plugins/llm-fuzzers
+      dockerfile: docker/turbofuzzllm/Dockerfile
+    container_name: turbofuzzllm-service
+    env_file:
+      - path: plugins/llm-fuzzers/.env
+        required: false
+    volumes:
+      - workspaces:/workspaces
+    networks:
+      - mcpwner-recon
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8212/health')"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    profiles:
+      - turbofuzzllm
+      - llm-fuzzers
+
+  deepteam:
+    build:
+      context: plugins/llm-fuzzers
+      dockerfile: docker/deepteam/Dockerfile
+    container_name: deepteam-service
+    env_file:
+      - path: plugins/llm-fuzzers/.env
+        required: false
+    volumes:
+      - workspaces:/workspaces
+    networks:
+      - mcpwner-recon
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8213/health')"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    profiles:
+      - deepteam
+      - llm-fuzzers
+
+  promptfoo:
+    build:
+      context: plugins/llm-fuzzers
+      dockerfile: docker/promptfoo/Dockerfile
+    container_name: promptfoo-service
+    env_file:
+      - path: plugins/llm-fuzzers/.env
+        required: false
+    volumes:
+      - workspaces:/workspaces
+    networks:
+      - mcpwner-recon
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8214/health')"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    profiles:
+      - promptfoo
+      - llm-fuzzers
+
+  llmfuzzer:
+    build:
+      context: plugins/llm-fuzzers
+      dockerfile: docker/llmfuzzer/Dockerfile
+      args:
+        LLMFUZZER_REF: ${LLMFUZZER_REF:-main}
+    container_name: llmfuzzer-service
+    env_file:
+      - path: plugins/llm-fuzzers/.env
+        required: false
+    volumes:
+      - workspaces:/workspaces
+    networks:
+      - mcpwner-recon
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8215/health')"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    profiles:
+      - llmfuzzer
+      - llm-fuzzers
